@@ -229,6 +229,19 @@ RSpec.describe ActiveJob::EncryptedArguments do
     end
   end
 
+  describe ".encryptor_for" do
+    let(:wrong_length) { "every key must be 32 bytes; unpack a hex key with [hex].pack(\"H*\")" }
+
+    it "refuses a key still written in hex" do
+      expect { described_class.encryptor_for(SecureRandom.hex(32)) }.to raise_error(ArgumentError, wrong_length)
+    end
+
+    it "refuses a previous key of the wrong length, which no job would show until it fell back to it" do
+      expect { described_class.encryptor_for(new_key, previous: [old_key, SecureRandom.bytes(16)]) }
+        .to raise_error(ArgumentError, wrong_length)
+    end
+  end
+
   describe ".encryptor" do
     let(:unset_message) { "ActiveJob::EncryptedArguments.encryptor isn't set: set it, built with .encryptor_for, before a job that includes the module is queued or run" }
 

@@ -68,7 +68,13 @@ module ActiveJob
       # @param key [String] the current key, 32 bytes
       # @param previous [Array<String>] keys rotated out, still decrypted with
       # @return [ActiveSupport::MessageEncryptor]
+      # @raise [ArgumentError] when any of the keys isn't 32 bytes
       def encryptor_for(key, previous: [])
+        key_bytes = ActiveSupport::MessageEncryptor.key_len(CIPHER)
+        unless [key, *previous].all? { |candidate| candidate.bytesize == key_bytes }
+          raise ArgumentError, "every key must be #{key_bytes} bytes; unpack a hex key with [hex].pack(\"H*\")"
+        end
+
         ActiveSupport::MessageEncryptor.new(key, cipher: CIPHER, serializer: :json).tap do |encryptor|
           previous.each { |old_key| encryptor.rotate(old_key) }
         end

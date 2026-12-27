@@ -4,16 +4,16 @@ require_relative "lib/activejob/encrypted_arguments/version"
 
 Gem::Specification.new do |spec|
   spec.name = "activejob-encrypted_arguments"
-  spec.version = Activejob::EncryptedArguments::VERSION
+  spec.version = ActiveJob::EncryptedArguments::VERSION
   spec.authors = ["darronschall"]
   spec.email = ["darron.schall@gmail.com"]
 
-  spec.summary = "TODO: Write a short summary, because RubyGems requires one."
-  spec.description = "TODO: Write a longer description or delete this line."
+  spec.summary = "Encrypts Active Job arguments where the queue stores them."
+  spec.description = "Encrypts a job's last argument where the queue stores it, and decrypts it when the job runs. The arguments before it stay readable."
   spec.homepage = "https://github.com/darronschall/activejob-encrypted_arguments"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2.0"
-  spec.metadata["allowed_push_host"] = "TODO: Set to your gem server 'https://example.com'"
+  spec.metadata["allowed_push_host"] = "https://rubygems.org"
   spec.metadata["homepage_uri"] = spec.homepage
   spec.metadata["source_code_uri"] = "https://github.com/darronschall/activejob-encrypted_arguments"
   spec.metadata["changelog_uri"] = "https://github.com/darronschall/activejob-encrypted_arguments/blob/main/CHANGELOG.md"

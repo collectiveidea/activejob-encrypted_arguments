@@ -2,9 +2,7 @@
 
 require_relative "encrypted_arguments/version"
 
-module Activejob
+module ActiveJob
   module EncryptedArguments
-    class Error < StandardError; end
-    # Your code goes here...
   end
 end

@@ -5,8 +5,8 @@ require_relative "lib/activejob/encrypted_arguments/version"
 Gem::Specification.new do |spec|
   spec.name = "activejob-encrypted_arguments"
   spec.version = ActiveJob::EncryptedArguments::VERSION
-  spec.authors = ["darronschall"]
-  spec.email = ["darron.schall@gmail.com"]
+  spec.authors = ["Collective Idea"]
+  spec.email = ["info@collectiveidea.com"]
 
   spec.summary = "Encrypts Active Job arguments where the queue stores them."
   spec.description = "Encrypts a job's last argument where the queue stores it, and decrypts it when the job runs. The arguments before it stay readable."

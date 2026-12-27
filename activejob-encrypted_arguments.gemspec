@@ -12,7 +12,7 @@ Gem::Specification.new do |spec|
   spec.description = "Encrypts a job's last argument where the queue stores it, and decrypts it when the job runs. The arguments before it stay readable."
   spec.homepage = "https://github.com/darronschall/activejob-encrypted_arguments"
   spec.license = "MIT"
-  spec.required_ruby_version = ">= 3.2.0"
+  spec.required_ruby_version = ">= 3.3.0"
   spec.metadata["allowed_push_host"] = "https://rubygems.org"
   spec.metadata["homepage_uri"] = spec.homepage
   spec.metadata["source_code_uri"] = "https://github.com/darronschall/activejob-encrypted_arguments"
@@ -37,9 +37,7 @@ Gem::Specification.new do |spec|
   spec.executables = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
   spec.require_paths = ["lib"]
 
-  # Uncomment to register a new dependency of your gem
-  # spec.add_dependency "example-gem", ">= 1.0"
-
-  # For more information and examples about making a new gem, check out our
-  # guide at: https://guides.rubygems.org/make-your-own-gem/
+  # Capped at the last tested minor version: the gem overrides private methods
+  # of Active Job, and a release that moves them would store secrets in the clear.
+  spec.add_dependency "activejob", ">= 7.2", "< 8.2"
 end

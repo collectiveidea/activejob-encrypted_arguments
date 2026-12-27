@@ -27,7 +27,7 @@ RSpec.describe ActiveJob::EncryptedArguments do
   #
   # @param stored [Array] stored arguments
   # @param key [String]
-  # @return [Object] the last one, decrypted with that key and no other
+  # @return [Array] what the last one holds, decrypted with that key and no other
   def last_under(stored, key)
     ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-gcm", serializer: :json).decrypt_and_verify(stored.last.fetch("_encrypted"))
   end
@@ -41,7 +41,7 @@ RSpec.describe ActiveJob::EncryptedArguments do
 
   # @param key [String] a key the encryptor reads with
   def expect_marshal_refused(key)
-    marshalled = ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-gcm", serializer: :marshal).encrypt_and_sign(serialized_last)
+    marshalled = ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-gcm", serializer: :marshal).encrypt_and_sign([serialized_last])
     allow(Marshal).to receive(:load).and_call_original
 
     expect { read_back(["UnlocksMailer", "unlock", {"_encrypted" => marshalled}]) }.to raise_error(ActiveJob::DeserializationError) do |error|
@@ -75,7 +75,7 @@ RSpec.describe ActiveJob::EncryptedArguments do
     end
 
     it "encrypts the last under the encryptor's key" do
-      expect(last_under(stored, old_key)).to eq serialized_last
+      expect(last_under(stored, old_key)).to eq [serialized_last]
     end
 
     it "reads them back as given, a keyword argument still a keyword argument", :aggregate_failures do
@@ -83,6 +83,15 @@ RSpec.describe ActiveJob::EncryptedArguments do
 
       expect(job.perform_now).to eq ["UnlocksMailer", "unlock", token]
       expect(job.arguments).to eq ["UnlocksMailer", "unlock", {token:}]
+    end
+
+    # Active Support keeps a message's expiry and purpose under this key.
+    it "reads back a last argument with a _rails key of its own", :aggregate_failures do
+      [{"_rails" => {"data" => "swapped"}}, {"token" => token, "_rails" => 1}, {_rails: {exp: "2020-01-01T00:00:00Z"}}].each do |last|
+        stored = SecretJob.new("UnlocksMailer", last).serialize["arguments"]
+
+        expect(read_back(stored).arguments).to eq ["UnlocksMailer", last]
+      end
     end
 
     it "reads and runs arguments it finds stored as given" do
@@ -147,7 +156,7 @@ RSpec.describe ActiveJob::EncryptedArguments do
     it "stores a job under the new key, which reads it alone" do
       stored = SecretJob.new("UnlocksMailer", "unlock", token:).serialize["arguments"]
 
-      expect(last_under(stored, new_key)).to eq serialized_last
+      expect(last_under(stored, new_key)).to eq [serialized_last]
     end
 
     # A worker that read the job before a run of the re-encrypt step, and
@@ -159,7 +168,7 @@ RSpec.describe ActiveJob::EncryptedArguments do
         stored = unloaded.serialize["arguments"]
 
         expect(stored[...-1]).to eq ["UnlocksMailer", "unlock"]
-        expect(last_under(stored, new_key)).to eq serialized_last
+        expect(last_under(stored, new_key)).to eq [serialized_last]
       end
 
       it "is stored again as it was when no key decrypts it" do
@@ -181,7 +190,7 @@ RSpec.describe ActiveJob::EncryptedArguments do
         moved = described_class.reencrypt(under_old_key)
 
         expect(moved[...-1]).to eq ["UnlocksMailer", "unlock"]
-        expect(last_under(moved, new_key)).to eq serialized_last
+        expect(last_under(moved, new_key)).to eq [serialized_last]
       end
 
       it "returns nil for a job already under the new key" do

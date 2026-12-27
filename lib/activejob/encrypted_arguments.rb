@@ -24,8 +24,10 @@ module ActiveJob
   #   end
   #
   # The stored last argument is `{"_encrypted" => message}`, where the message
-  # is {.encryptor}'s encryption of the argument as Active Job serialized it. A
-  # job on Active Job's test adapter keeps its arguments as given, since its
+  # is {.encryptor}'s encryption of a one-item array: the argument as Active Job
+  # serialized it. The array is there because Active Support takes a hash with a
+  # "_rails" key for its own metadata, and would unwrap an argument that has one.
+  # A job on Active Job's test adapter keeps its arguments as given, since its
   # matchers read them there.
   #
   # The app supplies {.encryptor}, built with {.encryptor_for}, and rotates it
@@ -85,7 +87,7 @@ module ActiveJob
       def encrypt(serialized)
         return serialized if serialized.empty?
 
-        [*serialized[...-1], {ENVELOPE_KEY => encryptor.encrypt_and_sign(serialized.last)}]
+        [*serialized[...-1], {ENVELOPE_KEY => encryptor.encrypt_and_sign([serialized.last])}]
       end
 
       # @param stored [Array] stored arguments, the last one encrypted or not
@@ -96,7 +98,7 @@ module ActiveJob
       def decrypt(stored, on_rotation: nil)
         return stored unless encrypted?(stored)
 
-        [*stored[...-1], encryptor.decrypt_and_verify(stored.last.fetch(ENVELOPE_KEY), on_rotation:)]
+        [*stored[...-1], encryptor.decrypt_and_verify(stored.last.fetch(ENVELOPE_KEY), on_rotation:).fetch(0)]
       end
 
       # @param stored [Array] stored arguments

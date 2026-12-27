@@ -96,8 +96,12 @@ module ActiveJob
       # @param stored [Array] stored arguments
       # @return [Array, nil] the same encrypted under the current key, when a
       #   rotated-out key is what decrypts them; nil when nothing needs to move
+      # @raise [ArgumentError] when given anything but an array, such as the
+      #   whole serialized job, since nil would say its old key can be removed
       # @raise [ActiveSupport::MessageEncryptor::InvalidMessage] (see .decrypt)
       def reencrypt(stored)
+        raise ArgumentError, "expected a job's stored arguments, an Array, but got #{stored.class}" unless stored.is_a?(Array)
+
         rotated = false
         serialized = decrypt(stored, on_rotation: -> { rotated = true })
         encrypt(serialized) if rotated

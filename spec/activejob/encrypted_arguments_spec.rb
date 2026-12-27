@@ -194,6 +194,13 @@ RSpec.describe ActiveJob::EncryptedArguments do
         expect(described_class.reencrypt(plain)).to be_nil
       end
 
+      it "refuses the whole serialized job, rather than reporting nothing to move" do
+        serialized_job = SecretJob.new.serialize.merge("arguments" => under_old_key)
+
+        expect { described_class.reencrypt(serialized_job) }
+          .to raise_error(ArgumentError, "expected a job's stored arguments, an Array, but got Hash")
+      end
+
       it "raises when no key decrypts the arguments, rather than reporting nothing to move" do
         described_class.encryptor = described_class.encryptor_for(new_key)
 

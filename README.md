@@ -16,7 +16,7 @@ Rails 8.0 does not work with version 3 of the `json` gem. If your app uses Rails
 The gem is not on RubyGems.org yet. Add it to your Gemfile from GitHub:
 
 ```ruby
-gem "activejob-encrypted_arguments", github: "darronschall/activejob-encrypted_arguments"
+gem "activejob-encrypted_arguments", github: "collectiveidea/activejob-encrypted_arguments"
 ```
 
 ## Usage
@@ -32,7 +32,9 @@ ActiveJob::EncryptedArguments.encryptor = ActiveJob::EncryptedArguments.encrypto
 )
 ```
 
-A job that uses the module raises an error if the encryptor is not set.
+A job that uses the module raises an error if the encryptor is not set. The test adapter does not use the encryptor, so your tests may not show that the setting is missing.
+
+`ENV.fetch` stops the app at boot when the key is missing. If you build assets without the app's secrets, skip the initializer there: `return if ENV["SECRET_KEY_BASE_DUMMY"]`.
 
 ### Encrypt a job's last argument
 
@@ -58,25 +60,45 @@ The queue stores the arguments in this form:
 [42, {"_encrypted": "..."}]
 ```
 
-Jobs that were in the queue before you included the module still run.
+Jobs that were in the queue before you included the module still run. The reverse is not true: a process without the module passes the encrypted form to `perform`. So take care when you add or remove it:
+
+- **To add it**, deploy it to the workers before the processes that queue jobs.
+- **To remove it**, or to roll back past it, first let the queue run out of encrypted jobs.
 
 ### Rotate the key
 
-1. Make a new key. Pass it as the current key, and pass the old key in `previous`:
+Use two deploys. While a deploy runs, old and new processes work side by side, and each one must be able to read what the other stores.
+
+1. Make a new key. Deploy it as a previous key, so that every process can read it before any process uses it:
+
+   ```ruby
+   ActiveJob::EncryptedArguments.encryptor = ActiveJob::EncryptedArguments.encryptor_for(old_key, previous: [new_key])
+   ```
+
+2. When every process runs that deploy, swap the keys and deploy again. New jobs now use the new key, and jobs under the old key still run:
 
    ```ruby
    ActiveJob::EncryptedArguments.encryptor = ActiveJob::EncryptedArguments.encryptor_for(new_key, previous: [old_key])
    ```
 
-2. Deploy the change to every process that queues or runs jobs. New jobs use the new key, and jobs under the old key still run.
-3. Wait until no stored job uses the old key, or move the stored jobs yourself. `ActiveJob::EncryptedArguments.reencrypt(arguments)` takes a job's stored `arguments` array. It returns the array under the current key, or `nil` when nothing has to change. Your code reads and writes the rows, because each queue stores its jobs in a different way.
+3. Wait until no stored job uses the old key, or move the stored jobs yourself, as the next section shows.
 4. Remove the old key.
 
-If no key decrypts an argument, the job raises `ActiveJob::DeserializationError`.
+### Move stored jobs to the new key
+
+`ActiveJob::EncryptedArguments.reencrypt(arguments)` takes the array of arguments from a stored job. It returns the array under the current key, or `nil` when nothing has to change. Your code reads and writes the rows, because each queue stores its jobs in a different way.
+
+Pass only the array. Some queues give you the whole serialized job, and the array is under its `"arguments"` key. In Solid Queue, for example, that is `job.arguments["arguments"]`. `reencrypt` raises an `ArgumentError` for anything but an array.
+
+### Jobs that no key can read
+
+If no key decrypts an argument, the job raises `ActiveJob::DeserializationError`. If your `ApplicationJob` has `discard_on ActiveJob::DeserializationError`, a job whose key is missing is discarded, and its work is lost.
 
 ## Limits
 
 - The gem encrypts only the last argument. Do not put a secret in an earlier one.
+- The gem protects against a person who can read the queue, not one who can write to it. A job accepts a last argument in plain text, and an encrypted argument is not tied to its job, so a person with write access can forge arguments or copy them to another job.
+- Code that subscribes to Active Job's notifications receives the job with its arguments decrypted, even with `log_arguments` set to `false`. This includes error trackers and performance monitors. Check what yours record.
 - The gem does not encrypt error messages. If a job raises an error that contains the secret, the queue can store it.
 - On Active Job's test adapter, the arguments stay in plain text so that test helpers and matchers can read them.
 - The gem overrides three private methods of Active Job. Each version of the gem allows only the Rails versions that it was tested with.
@@ -89,7 +111,7 @@ To install this gem onto your local machine, run `bundle exec rake install`. To 
 
 ## Contributing
 
-Bug reports and pull requests are welcome on GitHub at https://github.com/darronschall/activejob-encrypted_arguments.
+Bug reports and pull requests are welcome on GitHub at https://github.com/collectiveidea/activejob-encrypted_arguments.
 
 ## License
 

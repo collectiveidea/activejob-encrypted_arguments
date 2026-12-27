@@ -1,0 +1,8 @@
+# frozen_string_literal: true
+
+eval_gemfile "../Gemfile"
+
+gem "activejob", "~> 8.0.0"
+
+# Active Support 8.0 passes `quirks_mode` to JSON, which json 3 refuses.
+gem "json", "< 3"

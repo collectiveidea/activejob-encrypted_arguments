@@ -215,7 +215,7 @@ RSpec.describe ActiveJob::EncryptedArguments do
     end
 
     it "is false for a job's own hash under the same key, which Active Job marks" do
-      expect(described_class.encrypted?(ActiveJob::Arguments.serialize([{described_class::KEY => token}]))).to be false
+      expect(described_class.encrypted?(ActiveJob::Arguments.serialize([{described_class::ENVELOPE_KEY => token}]))).to be false
     end
 
     it "is false for arguments in the clear" do

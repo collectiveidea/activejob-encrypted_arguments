@@ -42,10 +42,10 @@ module ActiveJob
     # The one key of the hash a stored message sits under. Every hash Active
     # Job serializes carries an `_aj_` marker key of its own, so a hash holding
     # this key alone is never a job's own.
-    KEY = "_encrypted"
+    ENVELOPE_KEY = "_encrypted"
 
     # The cipher every job key encrypts with.
-    CIPHER = "aes-256-gcm"
+    ENVELOPE_CIPHER = "aes-256-gcm"
 
     class << self
       # @return [ActiveSupport::MessageEncryptor, nil]
@@ -59,7 +59,7 @@ module ActiveJob
           "before a job that includes the module is queued or run"
       end
 
-      # An encryptor of the shape the module expects: {CIPHER}, and JSON for
+      # An encryptor of the shape the module expects: {ENVELOPE_CIPHER}, and JSON for
       # what it encrypts. JSON is set here rather than left to the default,
       # which an encryptor built before Rails' `after_initialize` applies
       # `message_serializer` takes as Marshal, and a decrypt would then run
@@ -70,22 +70,22 @@ module ActiveJob
       # @return [ActiveSupport::MessageEncryptor]
       # @raise [ArgumentError] when any of the keys isn't 32 bytes
       def encryptor_for(key, previous: [])
-        key_bytes = ActiveSupport::MessageEncryptor.key_len(CIPHER)
+        key_bytes = ActiveSupport::MessageEncryptor.key_len(ENVELOPE_CIPHER)
         unless [key, *previous].all? { |candidate| candidate.bytesize == key_bytes }
           raise ArgumentError, "every key must be #{key_bytes} bytes; unpack a hex key with [hex].pack(\"H*\")"
         end
 
-        ActiveSupport::MessageEncryptor.new(key, cipher: CIPHER, serializer: :json).tap do |encryptor|
+        ActiveSupport::MessageEncryptor.new(key, cipher: ENVELOPE_CIPHER, serializer: :json).tap do |encryptor|
           previous.each { |old_key| encryptor.rotate(old_key) }
         end
       end
 
       # @param serialized [Array] Active Job's serialized arguments
-      # @return [Array] the same, the last one encrypted under {KEY}
+      # @return [Array] the same, the last one encrypted under {ENVELOPE_KEY}
       def encrypt(serialized)
         return serialized if serialized.empty?
 
-        [*serialized[...-1], {KEY => encryptor.encrypt_and_sign(serialized.last)}]
+        [*serialized[...-1], {ENVELOPE_KEY => encryptor.encrypt_and_sign(serialized.last)}]
       end
 
       # @param stored [Array] stored arguments, the last one encrypted or not
@@ -96,7 +96,7 @@ module ActiveJob
       def decrypt(stored, on_rotation: nil)
         return stored unless encrypted?(stored)
 
-        [*stored[...-1], encryptor.decrypt_and_verify(stored.last.fetch(KEY), on_rotation:)]
+        [*stored[...-1], encryptor.decrypt_and_verify(stored.last.fetch(ENVELOPE_KEY), on_rotation:)]
       end
 
       # @param stored [Array] stored arguments
@@ -116,7 +116,7 @@ module ActiveJob
       # @param stored [Object] stored arguments
       # @return [Boolean] whether the last of them is encrypted
       def encrypted?(stored)
-        stored.is_a?(Array) && stored.last.is_a?(Hash) && stored.last.keys == [KEY]
+        stored.is_a?(Array) && stored.last.is_a?(Hash) && stored.last.keys == [ENVELOPE_KEY]
       end
     end
 

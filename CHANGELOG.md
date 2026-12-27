@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+The first version on RubyGems.
+
 - **Breaking:** encrypt the last argument inside a one-item array, so that a hash with a `"_rails"` key survives. This version can't read jobs that 0.1.0 stored encrypted. Before you upgrade, let the queue run out of them.
 - **Breaking:** rename `KEY` to `ENVELOPE_KEY`, and `CIPHER` to `ENVELOPE_CIPHER`.
 - Raise an `ArgumentError` when `reencrypt` gets anything but an array.

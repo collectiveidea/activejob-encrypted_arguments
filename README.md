@@ -13,10 +13,10 @@ Rails 8.0 does not work with version 3 of the `json` gem. If your app uses Rails
 
 ## Installation
 
-The gem is not on RubyGems.org yet. Add it to your Gemfile from GitHub:
+Add the gem to your app:
 
-```ruby
-gem "activejob-encrypted_arguments", github: "collectiveidea/activejob-encrypted_arguments"
+```bash
+bundle add activejob-encrypted_arguments
 ```
 
 ## Usage
@@ -107,7 +107,13 @@ If no key decrypts an argument, the job raises `ActiveJob::DeserializationError`
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. To test against one version of Rails, name its Gemfile: `BUNDLE_GEMFILE=gemfiles/rails_7.2.gemfile bundle exec rake spec`. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
 
-To install this gem onto your local machine, run `bundle exec rake install`. To release a new version, update the version number in `version.rb`, and then run `bundle exec rake release`, which will create a git tag for the version, push git commits and the created tag, and push the `.gem` file to [rubygems.org](https://rubygems.org).
+To release a new version:
+
+1. Change the version in `lib/activejob/encrypted_arguments/version.rb`, and run `bundle install`.
+2. Give the changes in `CHANGELOG.md` a heading with the version and the date.
+3. Merge the change into `main`, and push a tag of the version, such as `v0.2.0`.
+
+GitHub Actions then runs the tests, publishes the gem to [RubyGems.org](https://rubygems.org), and creates the GitHub release.
 
 ## Contributing
 

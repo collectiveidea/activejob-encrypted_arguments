@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    activejob-encrypted_arguments (0.1.0)
+    activejob-encrypted_arguments (0.2.0)
       activejob (>= 7.2, < 8.2)
 
 GEM
@@ -139,7 +139,7 @@ DEPENDENCIES
 
 CHECKSUMS
   activejob (8.1.4.1) sha256=82c4c9311ea1016d5f7f134a0c5f9b6527cad5a6237f5f3f60aa17984ef36229
-  activejob-encrypted_arguments (0.1.0)
+  activejob-encrypted_arguments (0.2.0)
   activesupport (8.1.4.1) sha256=16ac4f341ca65c85a1fcdb8ac73f68891aae9e3c4a6f9c3a27daed8b00017ed7
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
   base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b

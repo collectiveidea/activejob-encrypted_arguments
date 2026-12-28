@@ -85,6 +85,26 @@ RSpec.describe ActiveJob::EncryptedArguments do
       expect(job.arguments).to eq ["UnlocksMailer", "unlock", {token:}]
     end
 
+    it "encrypts several secrets together in keywords, a hash, or an array", :aggregate_failures do
+      several_job = Class.new(job_class) { def perform(user_id, token:, pin:) = [user_id, token, pin] }
+      stub_const("SeveralSecretsJob", several_job)
+      stored = SeveralSecretsJob.new(42, token:, pin: "pin_1234").serialize
+
+      expect(stored["arguments"]).to match [42, {"_encrypted" => a_kind_of(String)}]
+      expect(ActiveJob::Base.deserialize(stored).perform_now).to eq [42, token, "pin_1234"]
+
+      [{"token" => token, "pin" => "pin_1234"}, [token, "pin_1234"]].each do |last|
+        stored = SecretJob.new(42, last).serialize["arguments"]
+
+        expect(stored).to match [42, {"_encrypted" => a_kind_of(String)}]
+        expect(read_back(stored).arguments).to eq [42, last]
+      end
+    end
+
+    it "encrypts only the last of several positional arguments" do
+      expect(SecretJob.new(42, token, "pin_1234").serialize["arguments"]).to match [42, token, {"_encrypted" => a_kind_of(String)}]
+    end
+
     # Active Support keeps a message's expiry and purpose under this key.
     it "reads back a last argument with a _rails key of its own", :aggregate_failures do
       [{"_rails" => {"data" => "swapped"}}, {"token" => token, "_rails" => 1}, {_rails: {exp: "2020-01-01T00:00:00Z"}}].each do |last|

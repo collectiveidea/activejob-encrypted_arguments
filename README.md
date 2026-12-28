@@ -128,6 +128,30 @@ The task raises an error during the first deploy, because the old key still encr
 
 If no key decrypts an argument, the job raises `ActiveJob::DeserializationError`. It does the same when the decrypted message does not have the form that the gem writes. If your `ApplicationJob` has `discard_on ActiveJob::DeserializationError`, a job whose key is missing is discarded, and its work is lost.
 
+### Test that a job encrypts its secrets
+
+A job's specs do not show whether it encrypts anything, because the arguments stay in plain text on Active Job's test adapter. For RSpec, the gem has a matcher that checks this. Load it in `spec/rails_helper.rb`:
+
+```ruby
+require "activejob/encrypted_arguments/rspec"
+```
+
+Then name the arguments of `perform` that hold secrets:
+
+```ruby
+RSpec.describe SendResetLinkJob do
+  it { expect(described_class).to encrypt_arguments(:token) }
+end
+```
+
+The matcher reads the signature of `perform`, and does not run the job. It fails in these cases:
+
+- The job does not include the module.
+- `perform` has no argument of that name. If `perform` collects its keywords in `**secrets`, name `:secrets`.
+- The queue can store the argument in plain text, because another argument can come after it. For example, `perform(user_id, token, force: false)` does not encrypt `token` in a call that passes `force`. A splat such as `*tokens` fails too, because the gem encrypts only the last of its values.
+
+It does not check `log_arguments`. For that, add `it { expect(described_class.log_arguments).to be false }`.
+
 ## Limits
 
 - The gem encrypts only the last argument. Do not put a secret in an earlier one.

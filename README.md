@@ -1,5 +1,9 @@
 # ActiveJob::EncryptedArguments
 
+[![Gem version](https://img.shields.io/gem/v/activejob-encrypted_arguments)](https://rubygems.org/gems/activejob-encrypted_arguments)
+[![100% coverage](https://img.shields.io/github/actions/workflow/status/collectiveidea/activejob-encrypted_arguments/main.yml?branch=main&label=100%25%20coverage)](https://github.com/collectiveidea/activejob-encrypted_arguments/actions/workflows/main.yml?query=branch%3Amain)
+[![Ruby code style: Standard](https://img.shields.io/badge/code_style-standard-brightgreen.svg)](https://github.com/standardrb/standard)
+
 This gem encrypts the last argument of an Active Job job where the queue stores it, and decrypts it when the job runs. The arguments before it stay readable, so you can still search for a job in the queue.
 
 Use it when a job must carry a secret, such as a password reset token, and you don't want the secret to sit in plain text in your database, its backups, or the queue's dashboard.
@@ -180,6 +184,8 @@ It does not check `log_arguments`. For that, add `it { expect(described_class.lo
 ## Development
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. The tests for GoodJob need a Postgres server. They drop and create a database named `activejob_encrypted_arguments_test` on it, and Postgres' own environment variables, such as `PGHOST`, say where the server is. To test against one version of Rails, name its Gemfile: `BUNDLE_GEMFILE=gemfiles/rails_7.2.gemfile bundle exec rake spec`. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
+
+`rake spec` fails if the tests do not run every line and every branch in `lib`. Its report is in `coverage/index.html`. To run only some of the tests, use `bundle exec rspec` with a path. It does not check the coverage.
 
 To release a new version:
 

@@ -12,4 +12,6 @@ gem "rake", ">= 13.0"
 
 gem "rspec"
 
+gem "simplecov", require: false
+
 gem "standard"

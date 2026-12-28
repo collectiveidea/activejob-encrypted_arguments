@@ -244,18 +244,16 @@ RSpec.describe ActiveJob::EncryptedArguments::GoodJobExtension do
   end
 
   describe "encrypted_arguments:good_job:reencrypt" do
-    let(:task) { Rake::Task["encrypted_arguments:good_job:reencrypt"] }
+    let(:task) { @task.tap(&:reenable) }
     let(:nothing_left) do
       "Nothing needs a previous key. If every process ran the second deploy of the rotation before this run started, you can remove the old key.\n"
     end
 
-    around do |example|
-      original = Rake.application
-      Rake.application = Rake::Application.new
-      GoodJobApp.load_tasks
-      example.run
-    ensure
-      Rake.application = original
+    # Load the tasks only once, because Ruby resets a file's line counts each
+    # time the file loads.
+    before(:all) do
+      rake = Rake.with_application { GoodJobApp.load_tasks }
+      @task = rake["encrypted_arguments:good_job:reencrypt"]
     end
 
     # @param counts [Hash{Symbol => Integer}]

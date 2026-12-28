@@ -181,6 +181,8 @@ It does not check `log_arguments`. For that, add `it { expect(described_class.lo
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. The tests for GoodJob need a Postgres server. They drop and create a database named `activejob_encrypted_arguments_test` on it, and Postgres' own environment variables, such as `PGHOST`, say where the server is. To test against one version of Rails, name its Gemfile: `BUNDLE_GEMFILE=gemfiles/rails_7.2.gemfile bundle exec rake spec`. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
 
+`rake spec` fails if the tests do not run every line and every branch in `lib`. Its report is in `coverage/index.html`. To run only some of the tests, use `bundle exec rspec` with a path. It does not check the coverage.
+
 To release a new version:
 
 1. Change the version in `lib/activejob/encrypted_arguments/version.rb`, and run `bundle install`.

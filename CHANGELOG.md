@@ -1,6 +1,9 @@
 ## [Unreleased]
 
 - Raise `ActiveJob::DeserializationError` for a job whose message is not an encrypted one-item array, as for a message that no key decrypts. Only a job that 0.1.0 stored, or a forged one, can hold such a message.
+- Add `transitional:` to `encryptor_for`, for the first of the two deploys that rotate a key. The new key is then always the key, and the old one always a previous key. `reencrypt` raises an error while it is on.
+- Add `ActiveJob::EncryptedArguments.transitional?`.
+- Correct the steps to rotate a key: check for jobs under the old key only after every process runs the second deploy.
 
 ## [0.2.0] - 2026-12-27
 

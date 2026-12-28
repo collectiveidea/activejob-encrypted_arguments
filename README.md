@@ -1,5 +1,9 @@
 # ActiveJob::EncryptedArguments
 
+[![Gem version](https://img.shields.io/gem/v/activejob-encrypted_arguments)](https://rubygems.org/gems/activejob-encrypted_arguments)
+[![100% coverage](https://img.shields.io/github/actions/workflow/status/collectiveidea/activejob-encrypted_arguments/main.yml?branch=main&label=100%25%20coverage)](https://github.com/collectiveidea/activejob-encrypted_arguments/actions/workflows/main.yml?query=branch%3Amain)
+[![Ruby code style: Standard](https://img.shields.io/badge/code_style-standard-brightgreen.svg)](https://github.com/standardrb/standard)
+
 This gem encrypts the last argument of an Active Job job where the queue stores it, and decrypts it when the job runs. The arguments before it stay readable, so you can still search for a job in the queue.
 
 Use it when a job must carry a secret, such as a password reset token, and you don't want the secret to sit in plain text in your database, its backups, or the queue's dashboard.

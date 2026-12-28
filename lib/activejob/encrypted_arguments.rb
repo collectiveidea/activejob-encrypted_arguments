@@ -30,11 +30,12 @@ module ActiveJob
   # A job on Active Job's test adapter keeps its arguments as given, since its
   # matchers read them there.
   #
-  # The app supplies {.encryptor}, built with {.encryptor_for}, and rotates it
-  # the Rails way: the new key becomes the encryptor's key and each old one is
-  # added with `rotate`, so a job queued under an old key still runs.
-  # {.reencrypt} moves a stored message onto the current key, so the old key
-  # can be retired once nothing reads with it.
+  # The app supplies {.encryptor}, built with {.encryptor_for}, and rotates its
+  # key in two deploys, as Rails does. In the first, the encryptor is
+  # `transitional`: every process can read with the new key, and the old one
+  # still encrypts. In the second, the new key encrypts. Once every process
+  # runs the second, {.reencrypt} moves the stored messages onto the new key.
+  # The old key can go when none is left under it.
   #
   # Overrides three private methods of Active Job: `serialize_arguments`,
   # `deserialize_arguments`, and `serialize_arguments_if_needed`. The gemspec
@@ -48,6 +49,11 @@ module ActiveJob
 
     # The cipher every job key encrypts with.
     ENVELOPE_CIPHER = "aes-256-gcm"
+
+    # An encryptor whose newest key only decrypts. Its class is what tells it
+    # apart, since an encryptor doesn't show its keys.
+    class TransitionalEncryptor < ActiveSupport::MessageEncryptor; end
+    private_constant :TransitionalEncryptor
 
     class << self
       # @return [ActiveSupport::MessageEncryptor, nil]
@@ -68,18 +74,37 @@ module ActiveJob
       # `Marshal.load` on whatever the message holds. Rotations inherit both.
       #
       # @param key [String] the current key, 32 bytes
-      # @param previous [Array<String>] keys rotated out, still decrypted with
+      # @param previous [Array<String>] the keys before it, newest first, still
+      #   decrypted with
+      # @param transitional [Boolean] whether the first previous key encrypts
+      #   in place of the current one, which then only decrypts: on for the
+      #   first of a rotation's two deploys, while some processes can't yet
+      #   read with the current key
       # @return [ActiveSupport::MessageEncryptor]
-      # @raise [ArgumentError] when any of the keys isn't 32 bytes
-      def encryptor_for(key, previous: [])
+      # @raise [ArgumentError] when any of the keys isn't 32 bytes, or when
+      #   transitional without a previous key to encrypt with
+      def encryptor_for(key, previous: [], transitional: false)
+        keys = [key, *previous]
         key_bytes = ActiveSupport::MessageEncryptor.key_len(ENVELOPE_CIPHER)
-        unless [key, *previous].all? { |candidate| candidate.bytesize == key_bytes }
+        unless keys.all? { |candidate| candidate.bytesize == key_bytes }
           raise ArgumentError, "every key must be #{key_bytes} bytes; unpack a hex key with [hex].pack(\"H*\")"
         end
 
-        ActiveSupport::MessageEncryptor.new(key, cipher: ENVELOPE_CIPHER, serializer: :json).tap do |encryptor|
-          previous.each { |old_key| encryptor.rotate(old_key) }
+        raise ArgumentError, "a transitional encryptor needs a previous key to encrypt with" if transitional && previous.empty?
+
+        keys[0..1] = keys[0..1].reverse if transitional
+        encrypting_key, *other_keys = keys
+        encryptor_class = transitional ? TransitionalEncryptor : ActiveSupport::MessageEncryptor
+        encryptor_class.new(encrypting_key, cipher: ENVELOPE_CIPHER, serializer: :json).tap do |encryptor|
+          other_keys.each { |other_key| encryptor.rotate(other_key) }
         end
+      end
+
+      # @return [Boolean] whether {.encryptor} was built `transitional`, so that
+      #   a previous key still encrypts
+      # @raise [RuntimeError] (see .encryptor)
+      def transitional?
+        encryptor.is_a?(TransitionalEncryptor)
       end
 
       # @param serialized [Array] Active Job's serialized arguments
@@ -91,7 +116,8 @@ module ActiveJob
       end
 
       # @param stored [Array] stored arguments, the last one encrypted or not
-      # @param on_rotation [Proc, nil] called when a rotated-out key decrypted it
+      # @param on_rotation [Proc, nil] called when a key other than the one
+      #   that encrypts decrypted it
       # @return [Array] Active Job's serialized arguments
       # @raise [ActiveSupport::MessageEncryptor::InvalidMessage] when no key,
       #   current or rotated, decrypts the last argument, or when what it holds
@@ -111,10 +137,13 @@ module ActiveJob
       # @return [Array, nil] the same encrypted under the current key, when a
       #   rotated-out key is what decrypts them; nil when nothing needs to move
       # @raise [ArgumentError] when given anything but an array, such as the
-      #   whole serialized job, since nil would say its old key can be removed
+      #   whole serialized job, since nil would say it doesn't need its old key
+      # @raise [RuntimeError] while {.transitional?}, since it would move the
+      #   arguments back to the previous key
       # @raise [ActiveSupport::MessageEncryptor::InvalidMessage] (see .decrypt)
       def reencrypt(stored)
         raise ArgumentError, "expected a job's stored arguments, an Array, but got #{stored.class}" unless stored.is_a?(Array)
+        raise "can't re-encrypt while the encryptor is transitional: a previous key still encrypts" if transitional?
 
         rotated = false
         serialized = decrypt(stored, on_rotation: -> { rotated = true })
@@ -145,15 +174,16 @@ module ActiveJob
     # (a record during an outage), among others. That copy is the ciphertext
     # the worker picked up, under a key {.reencrypt} may have moved the row off
     # since, which the retry would write back after the step that said the key
-    # could go. So it is stored under the current key instead. A message no key
-    # decrypts, and arguments stored as given, are stored as they were.
+    # could go. So it is encrypted again, under the key that encrypts now. A
+    # message {.decrypt} can't read, and arguments stored as given, are stored
+    # as they were.
     #
     # @param arguments [Array] the job's arguments, when they loaded
     # @return [Array] what Active Job stores
     def serialize_arguments_if_needed(arguments)
-      return super unless arguments_serialized?
+      return super unless EncryptedArguments.encrypted?(@serialized_arguments)
 
-      EncryptedArguments.reencrypt(@serialized_arguments) || @serialized_arguments
+      EncryptedArguments.encrypt(EncryptedArguments.decrypt(@serialized_arguments))
     rescue ActiveSupport::MessageEncryptor::InvalidMessage
       @serialized_arguments
     end

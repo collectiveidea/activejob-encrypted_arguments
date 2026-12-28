@@ -67,26 +67,35 @@ Jobs that were in the queue before you included the module still run. The revers
 
 ### Rotate the key
 
-Use two deploys. While a deploy runs, old and new processes work side by side, and each one must be able to read what the other stores.
+Let the initializer read every key from the environment. Then each step of a rotation changes only the environment:
 
-1. Make a new key. Deploy it as a previous key, so that every process can read it before any process uses it:
+```ruby
+# config/initializers/encrypted_job_arguments.rb
+key = ->(hex) { [hex].pack("H*") }
 
-   ```ruby
-   ActiveJob::EncryptedArguments.encryptor = ActiveJob::EncryptedArguments.encryptor_for(old_key, previous: [new_key])
-   ```
+ActiveJob::EncryptedArguments.encryptor = ActiveJob::EncryptedArguments.encryptor_for(
+  key.(ENV.fetch("JOB_ENCRYPTION_KEY")),
+  previous: ENV.fetch("JOB_ENCRYPTION_PREVIOUS_KEYS", "").split(",").map(&key),
+  transitional: ENV.key?("JOB_ENCRYPTION_TRANSITIONAL")
+)
+```
 
-2. When every process runs that deploy, swap the keys and deploy again. New jobs now use the new key, and jobs under the old key still run:
+Outside a rotation, set only `JOB_ENCRYPTION_KEY`.
 
-   ```ruby
-   ActiveJob::EncryptedArguments.encryptor = ActiveJob::EncryptedArguments.encryptor_for(new_key, previous: [old_key])
-   ```
+To rotate, use two deploys. While a deploy runs, old and new processes work side by side, and each one must be able to read what the other stores. So the first deploy is `transitional`, as in [Rails' own rotations](https://api.rubyonrails.org/classes/ActiveSupport/MessageEncryptors.html): every process can read with the new key, but the first of the previous keys still encrypts.
 
-3. Wait until no stored job uses the old key, or move the stored jobs yourself, as the next section shows.
-4. Remove the old key.
+1. Make a new key. Put it in `JOB_ENCRYPTION_KEY`, and move the old one to the front of `JOB_ENCRYPTION_PREVIOUS_KEYS`. Set `JOB_ENCRYPTION_TRANSITIONAL` to `true`, and deploy.
+2. When every process runs the first deploy, remove `JOB_ENCRYPTION_TRANSITIONAL`, and deploy again. Do not set it to `false`, because the initializer checks only that it is there. New jobs now use the new key, and jobs under the old key still run.
+3. When every process runs the second deploy, wait until no stored job uses the old key, or move the stored jobs yourself, as the next section shows. A check made before then does not count, because a process on the first deploy can still queue a job under the old key.
+4. Remove the old key from `JOB_ENCRYPTION_PREVIOUS_KEYS`, and deploy.
 
 ### Move stored jobs to the new key
 
 `ActiveJob::EncryptedArguments.reencrypt(arguments)` takes the array of arguments from a stored job. It returns the array under the current key, or `nil` when nothing has to change. Your code reads and writes the rows, because each queue stores its jobs in a different way.
+
+A `nil` means only that this job does not need the old key. It does not mean that you can remove the key. For that, every stored job must return `nil` after every process runs the second deploy.
+
+During the first deploy, `reencrypt` raises an error, because the old key still encrypts.
 
 Pass only the array. Some queues give you the whole serialized job, and the array is under its `"arguments"` key. In Solid Queue, for example, that is `job.arguments["arguments"]`. `reencrypt` raises an `ArgumentError` for anything but an array.
 

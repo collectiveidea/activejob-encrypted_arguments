@@ -248,6 +248,84 @@ RSpec.describe ActiveJob::EncryptedArguments do
     end
   end
 
+  # The first of a rotation's two deploys, while some processes still run the
+  # release before it and hold the old key alone.
+  context "when the encryptor is transitional" do
+    let(:before_rotation) { described_class.encryptor_for(old_key) }
+    let(:transitional) { described_class.encryptor_for(new_key, previous: [old_key], transitional: true) }
+    let(:after_rotation) { described_class.encryptor_for(new_key, previous: [old_key]) }
+
+    # @param encryptor [ActiveSupport::MessageEncryptor]
+    # @return [Array] the arguments a process that holds it stores
+    def stored_by(encryptor)
+      described_class.encryptor = encryptor
+      SecretJob.new("UnlocksMailer", "unlock", token:).serialize["arguments"]
+    end
+
+    # @param encryptor [ActiveSupport::MessageEncryptor]
+    # @param stored [Array]
+    # @return [Array] the arguments a process that holds it reads
+    def read_by(encryptor, stored)
+      described_class.encryptor = encryptor
+      read_back(stored).arguments
+    end
+
+    it "stores a job under the old key, which reads it alone" do
+      expect(last_under(stored_by(transitional), old_key)).to eq [serialized_last]
+    end
+
+    it "stores a job under the newest of several old keys, and reads one under any of them", :aggregate_failures do
+      older_key = SecureRandom.bytes(32)
+      under_older_key = stored_by(described_class.encryptor_for(older_key))
+      transitional = described_class.encryptor_for(new_key, previous: [old_key, older_key], transitional: true)
+
+      expect(last_under(stored_by(transitional), old_key)).to eq [serialized_last]
+      expect(read_by(transitional, under_older_key)).to eq ["UnlocksMailer", "unlock", {token:}]
+    end
+
+    it "shares jobs both ways with the processes of the release before and the release after", :aggregate_failures do
+      [[before_rotation, transitional], [transitional, after_rotation]].each do |running, deploying|
+        expect(read_by(running, stored_by(deploying))).to eq ["UnlocksMailer", "unlock", {token:}]
+        expect(read_by(deploying, stored_by(running))).to eq ["UnlocksMailer", "unlock", {token:}]
+      end
+    end
+
+    it "refuses a message Marshal wrote under either key, without loading it", :aggregate_failures do
+      described_class.encryptor = transitional
+
+      expect_marshal_refused(old_key)
+      expect_marshal_refused(new_key)
+    end
+
+    it "stores again, under the old key, a job read back whose arguments never loaded" do
+      under_new_key = stored_by(after_rotation)
+      described_class.encryptor = transitional
+      unloaded = ActiveJob::Base.deserialize(SecretJob.new.serialize.merge("arguments" => under_new_key))
+
+      expect(last_under(unloaded.serialize["arguments"], old_key)).to eq [serialized_last]
+    end
+
+    it "refuses to re-encrypt, whichever key the job is stored under", :aggregate_failures do
+      [transitional, after_rotation].each do |encryptor|
+        stored = stored_by(encryptor)
+        described_class.encryptor = transitional
+
+        expect { described_class.reencrypt(stored) }
+          .to raise_error(RuntimeError, "can't re-encrypt while the encryptor is transitional: a previous key still encrypts")
+      end
+    end
+  end
+
+  describe ".transitional?" do
+    it "is true only of an encryptor built transitional", :aggregate_failures do
+      described_class.encryptor = described_class.encryptor_for(new_key, previous: [old_key], transitional: true)
+      expect(described_class.transitional?).to be true
+
+      described_class.encryptor = described_class.encryptor_for(new_key, previous: [old_key])
+      expect(described_class.transitional?).to be false
+    end
+  end
+
   describe ".encrypted?" do
     it "is true when the last argument is encrypted" do
       expect(described_class.encrypted?(described_class.encrypt(["UnlocksMailer", token]))).to be true
@@ -279,6 +357,11 @@ RSpec.describe ActiveJob::EncryptedArguments do
       expect { described_class.encryptor_for(new_key, previous: [old_key, SecureRandom.bytes(16)]) }
         .to raise_error(ArgumentError, wrong_length)
     end
+
+    it "refuses to be transitional without a previous key, which would leave the new key encrypting" do
+      expect { described_class.encryptor_for(new_key, transitional: true) }
+        .to raise_error(ArgumentError, "a transitional encryptor needs a previous key to encrypt with")
+    end
   end
 
   describe ".encryptor" do
@@ -297,6 +380,15 @@ RSpec.describe ActiveJob::EncryptedArguments do
       described_class.encryptor = nil
 
       expect { read_back(stored) }.to raise_error(RuntimeError, unset_message)
+    end
+
+    # The test adapter needs no encryptor, and a job there can fail to load too.
+    it "isn't needed to store again a job read back with its arguments as given" do
+      plain = ActiveJob::Arguments.serialize(SecretJob.new("UnlocksMailer", "unlock", token:).arguments)
+      unloaded = ActiveJob::Base.deserialize(SecretJob.new.serialize.merge("arguments" => plain))
+      described_class.encryptor = nil
+
+      expect(unloaded.serialize["arguments"]).to eq plain
     end
 
     # One job swapping the encryptor would swap it for every job in the process.

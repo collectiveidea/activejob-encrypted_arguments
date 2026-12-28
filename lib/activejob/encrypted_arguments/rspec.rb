@@ -3,13 +3,13 @@
 require "rspec/expectations"
 require "activejob/encrypted_arguments"
 
-# Checks that a job encrypts the named arguments of its `perform` in every call
-# that `perform` accepts:
+# Checks that a job encrypts the arguments you name, in every call that its
+# `perform` accepts:
 #
 #   it { expect(SendResetLinkJob).to encrypt_arguments(:token, :pin) }
 #
-# It reads the signature and runs nothing, so it needs no encryptor. It can't be
-# negated, since a misspelled name would then pass.
+# It reads the signature of `perform` and does not run the job, so it needs no
+# encryptor. You can't negate it, because a misspelled name would then pass.
 #
 # @param names [Array<Symbol>] the names of the arguments, as `perform` has them
 # @raise [ArgumentError] when given no names

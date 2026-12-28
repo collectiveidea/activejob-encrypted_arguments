@@ -65,6 +65,22 @@ Jobs that were in the queue before you included the module still run. The revers
 - **To add it**, deploy it to the workers before the processes that queue jobs.
 - **To remove it**, or to roll back past it, first let the queue run out of encrypted jobs.
 
+### Pass more than one secret
+
+Pass each secret as a keyword argument. Active Job stores all the keywords as one hash, so the gem encrypts them together:
+
+```ruby
+def perform(user_id, token:, pin:)
+```
+
+```ruby
+SendResetLinkJob.perform_later(user.id, token: token, pin: pin)
+```
+
+A hash or an array as the last argument works too. Do not pass the secrets as separate positional arguments. In `perform(user_id, token, pin)`, the gem encrypts only `pin`, and the queue stores `token` in plain text.
+
+An argument that you want to search for in the queue must be positional and come before the secrets. The gem encrypts every keyword, even one that is not a secret.
+
 ### Rotate the key
 
 Let the initializer read every key from the environment. Then each step of a rotation changes only the environment:

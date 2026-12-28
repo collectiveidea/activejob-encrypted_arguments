@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+- Raise `ActiveJob::DeserializationError` for a job whose message is not an encrypted one-item array, as for a message that no key decrypts. Only a job that 0.1.0 stored, or a forged one, can hold such a message.
+
 ## [0.2.0] - 2026-12-27
 
 The first version on RubyGems.

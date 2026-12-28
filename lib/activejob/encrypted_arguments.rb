@@ -94,11 +94,17 @@ module ActiveJob
       # @param on_rotation [Proc, nil] called when a rotated-out key decrypted it
       # @return [Array] Active Job's serialized arguments
       # @raise [ActiveSupport::MessageEncryptor::InvalidMessage] when no key,
-      #   current or rotated, decrypts the last argument
+      #   current or rotated, decrypts the last argument, or when what it holds
+      #   isn't a one-item array
       def decrypt(stored, on_rotation: nil)
         return stored unless encrypted?(stored)
 
-        [*stored[...-1], encryptor.decrypt_and_verify(stored.last.fetch(ENVELOPE_KEY), on_rotation:).fetch(0)]
+        message = stored.last.fetch(ENVELOPE_KEY)
+        content = encryptor.decrypt_and_verify(message, on_rotation:) if message.is_a?(String)
+        case content
+        in [last] then [*stored[...-1], last]
+        else raise ActiveSupport::MessageEncryptor::InvalidMessage, "expected an encrypted one-item array"
+        end
       end
 
       # @param stored [Array] stored arguments
@@ -152,13 +158,13 @@ module ActiveJob
       @serialized_arguments
     end
 
-    # A message no key decrypts fails as every other argument that can't be
+    # A message {.decrypt} can't read fails as every other argument that can't be
     # loaded does, so whatever reads a job leniently (a queue's dashboard
     # discarding it) still can.
     #
     # @param serialized_args [Array] stored arguments
     # @return [Array] the job's arguments
-    # @raise [ActiveJob::DeserializationError] when no key decrypts the last one
+    # @raise [ActiveJob::DeserializationError] when {.decrypt} can't read the last one
     def deserialize_arguments(serialized_args)
       super(EncryptedArguments.decrypt(serialized_args))
     rescue ActiveSupport::MessageEncryptor::InvalidMessage

@@ -114,6 +114,29 @@ RSpec.describe ActiveJob::EncryptedArguments do
       end
     end
 
+    {
+      "a hash" => {"token" => "abc"},
+      "a string" => "abc",
+      "a number" => 42,
+      "nil" => nil,
+      "an empty array" => [],
+      "an array of two items" => ["abc", "def"]
+    }.each do |shape, value|
+      it "fails to load a message that holds #{shape}, as it does one no key decrypts", :aggregate_failures do
+        message = described_class.encryptor.encrypt_and_sign(value)
+
+        expect { read_back(["UnlocksMailer", "unlock", {"_encrypted" => message}]) }.to raise_error(ActiveJob::DeserializationError) do |error|
+          expect(error.cause).to be_a ActiveSupport::MessageEncryptor::InvalidMessage
+        end
+      end
+    end
+
+    it "fails to load a message that isn't a string, as it does one no key decrypts", :aggregate_failures do
+      [42, true, nil, {"a" => 1}, ["abc"]].each do |message|
+        expect { read_back(["UnlocksMailer", "unlock", {"_encrypted" => message}]) }.to raise_error(ActiveJob::DeserializationError)
+      end
+    end
+
     it "refuses a message Marshal wrote, even under the key, without loading it", :aggregate_failures do
       expect_marshal_refused(old_key)
     end
@@ -214,6 +237,13 @@ RSpec.describe ActiveJob::EncryptedArguments do
         described_class.encryptor = described_class.encryptor_for(new_key)
 
         expect { described_class.reencrypt(under_old_key) }.to raise_error(ActiveSupport::MessageEncryptor::InvalidMessage)
+      end
+
+      it "raises for a message under the old key that holds another shape, rather than moving it" do
+        message = described_class.encryptor_for(old_key).encrypt_and_sign({"token" => token})
+
+        expect { described_class.reencrypt(["UnlocksMailer", {"_encrypted" => message}]) }
+          .to raise_error(ActiveSupport::MessageEncryptor::InvalidMessage, "expected an encrypted one-item array")
       end
     end
   end

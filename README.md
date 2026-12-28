@@ -92,7 +92,7 @@ Pass only the array. Some queues give you the whole serialized job, and the arra
 
 ### Jobs that no key can read
 
-If no key decrypts an argument, the job raises `ActiveJob::DeserializationError`. If your `ApplicationJob` has `discard_on ActiveJob::DeserializationError`, a job whose key is missing is discarded, and its work is lost.
+If no key decrypts an argument, the job raises `ActiveJob::DeserializationError`. It does the same when the decrypted message does not have the form that the gem writes. If your `ApplicationJob` has `discard_on ActiveJob::DeserializationError`, a job whose key is missing is discarded, and its work is lost.
 
 ## Limits
 

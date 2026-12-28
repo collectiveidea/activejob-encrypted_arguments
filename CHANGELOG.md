@@ -5,6 +5,7 @@
 - Add `ActiveJob::EncryptedArguments.transitional?`.
 - Correct the steps to rotate a key: check for jobs under the old key only after every process runs the second deploy.
 - Add an optional part for GoodJob, loaded with `require "activejob/encrypted_arguments/good_job"`. The rake task `encrypted_arguments:good_job:reencrypt` moves the stored jobs onto the current key, and the dashboard shows an encrypted argument as `[ENCRYPTED]`.
+- Add an RSpec matcher, `encrypt_arguments`, that checks that a job encrypts the arguments you name. Load it with `require "activejob/encrypted_arguments/rspec"`.
 
 ## [0.2.0] - 2026-12-27
 

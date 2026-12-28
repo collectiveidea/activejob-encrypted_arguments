@@ -398,6 +398,12 @@ RSpec.describe ActiveJob::EncryptedArguments do
     end
   end
 
+  it "loads neither Rails nor a queue" do
+    script = "require 'activejob/encrypted_arguments'; p [defined?(Rails::Railtie), defined?(ActiveRecord), defined?(GoodJob)]"
+
+    expect(IO.popen([RbConfig.ruby, "-Ilib", "-e", script], &:read)).to eq "[nil, nil, nil]\n"
+  end
+
   # The module overrides private methods of Active Job's; an upgrade that moves
   # them would leave it overriding nothing.
   it "overrides the private methods Active Job serializes a job's arguments through, and keeps them private", :aggregate_failures do

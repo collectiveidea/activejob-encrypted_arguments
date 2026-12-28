@@ -86,10 +86,12 @@ To rotate, use two deploys. While a deploy runs, old and new processes work side
 
 1. Make a new key. Put it in `JOB_ENCRYPTION_KEY`, and move the old one to the front of `JOB_ENCRYPTION_PREVIOUS_KEYS`. Set `JOB_ENCRYPTION_TRANSITIONAL` to `true`, and deploy.
 2. When every process runs the first deploy, remove `JOB_ENCRYPTION_TRANSITIONAL`, and deploy again. Do not set it to `false`, because the initializer checks only that it is there. New jobs now use the new key, and jobs under the old key still run.
-3. When every process runs the second deploy, wait until no stored job uses the old key, or move the stored jobs yourself, as the next section shows. A check made before then does not count, because a process on the first deploy can still queue a job under the old key.
+3. When every process runs the second deploy, wait until no stored job uses the old key, or move the stored jobs to the new key, as the next section shows. A check made before then does not count, because a process on the first deploy can still queue a job under the old key.
 4. Remove the old key from `JOB_ENCRYPTION_PREVIOUS_KEYS`, and deploy.
 
 ### Move stored jobs to the new key
+
+If your queue is GoodJob, the gem has [a task for this](#use-the-gem-with-goodjob). For another queue, write your own with `reencrypt`.
 
 `ActiveJob::EncryptedArguments.reencrypt(arguments)` takes the array of arguments from a stored job. It returns the array under the current key, or `nil` when nothing has to change. Your code reads and writes the rows, because each queue stores its jobs in a different way.
 
@@ -98,6 +100,29 @@ A `nil` means only that this job does not need the old key. It does not mean tha
 During the first deploy, `reencrypt` raises an error, because the old key still encrypts.
 
 Pass only the array. Some queues give you the whole serialized job, and the array is under its `"arguments"` key. In Solid Queue, for example, that is `job.arguments["arguments"]`. `reencrypt` raises an `ArgumentError` for anything but an array.
+
+### Use the gem with GoodJob
+
+The gem has an optional part for [GoodJob](https://github.com/bensheldon/good_job) 4, from version 4.23. Load it in your Gemfile:
+
+```ruby
+gem "activejob-encrypted_arguments", require: "activejob/encrypted_arguments/good_job"
+```
+
+It does two things:
+
+- GoodJob's dashboard shows an encrypted argument as `[ENCRYPTED]`. A job with `log_arguments` set to `false` still shows each argument as `[FILTERED]`.
+- The rake task `encrypted_arguments:good_job:reencrypt` moves the stored jobs, and the record of each execution, to the current key.
+
+Run the task in step 3 of a key rotation, when every process runs the second deploy:
+
+```bash
+bin/rails encrypted_arguments:good_job:reencrypt
+```
+
+Run it again until it says that nothing needs a previous key. Then you can remove the old key.
+
+The task raises an error during the first deploy, because the old key still encrypts. If no key decrypts a queued job, the task exits with status 1 and says how many there are. Add their key as a previous key, deploy, and run the task again. If you no longer have the key, discard those jobs. To run the same code without the task, call `ActiveJob::EncryptedArguments::GoodJobExtension::Reencryption.call`, which returns the counts.
 
 ### Jobs that no key can read
 
@@ -114,7 +139,7 @@ If no key decrypts an argument, the job raises `ActiveJob::DeserializationError`
 
 ## Development
 
-After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. To test against one version of Rails, name its Gemfile: `BUNDLE_GEMFILE=gemfiles/rails_7.2.gemfile bundle exec rake spec`. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
+After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. The tests for GoodJob need a Postgres server. They drop and create a database named `activejob_encrypted_arguments_test` on it, and Postgres' own environment variables, such as `PGHOST`, say where the server is. To test against one version of Rails, name its Gemfile: `BUNDLE_GEMFILE=gemfiles/rails_7.2.gemfile bundle exec rake spec`. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
 
 To release a new version:
 
